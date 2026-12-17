@@ -1,0 +1,1245 @@
+<!doctype html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Kanakku & Amazon Delivery Tracker</title>
+  <!-- Tailwind CSS for clean, responsive layout -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS for real Excel (.xlsx / .xls / .csv) export & import -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --ink: #182230;
+      --muted: #687386;
+      --line: #e7ebf2;
+      --blue: #315ee8;
+      --green: #12805c;
+      --red: #c34444;
+    }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Tamil", sans-serif;
+    }
+    .tab-btn {
+      transition: all 0.18s ease;
+    }
+    .tab-btn.active {
+      background: #182230;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(24, 34, 48, 0.18);
+    }
+    .card-soft {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      box-shadow: 0 2px 8px rgba(20, 38, 74, 0.04);
+    }
+    .field-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--ink);
+      font-size: 14px;
+    }
+    .field-input:focus {
+      outline: none;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(49, 94, 232, 0.12);
+    }
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Sticky Top Tab Switcher Bar -->
+  <nav class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-4xl mx-auto px-3 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl w-full sm:w-auto">
+        <button id="tabKanakku" type="button" class="tab-btn active flex-1 sm:flex-initial px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap">
+          📒 My Kanakku
+        </button>
+        <button id="tabAmazon" type="button" class="tab-btn flex-1 sm:flex-initial px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-200/70 whitespace-nowrap">
+          📦 Amazon Delivery
+        </button>
+      </div>
+      <div class="hidden sm:block text-xs font-medium text-slate-500">
+        Offline • LocalStorage • Excel Backup
+      </div>
+    </div>
+  </nav>
+
+  <!-- Toast Notification (replaces alert) -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg transition-all"></div>
+
+  <!-- Custom Confirm / Choice Modal (replaces confirm) -->
+  <div id="modalOverlay" class="fixed inset-0 z-50 hidden bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-5">
+      <h3 id="modalTitle" class="text-base font-bold text-slate-900 mb-1.5">Confirm</h3>
+      <p id="modalMessage" class="text-sm text-slate-600 mb-4 leading-relaxed"></p>
+      <div id="modalActions" class="flex flex-wrap justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- TAB 1: MY KANAKKU – என் கணக்கு                            -->
+  <!-- ========================================================= -->
+  <main id="viewKanakku" class="max-w-3xl mx-auto px-3.5 py-5 pb-14">
+    <header class="flex items-center justify-between gap-3 mb-4">
+      <div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">My Kanakku – என் கணக்கு</h1>
+        <p class="text-xs sm:text-sm text-slate-500 mt-0.5" id="mk-tagline">உங்கள் தனிப்பட்ட கணக்கு</p>
+      </div>
+      <button id="mk-langBtn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 font-semibold text-sm hover:bg-indigo-100 border border-indigo-100">
+        English
+      </button>
+    </header>
+
+    <!-- Summary Cards -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+      <div class="card-soft p-3.5">
+        <small id="mk-lblBalance" class="block text-xs text-slate-500 font-medium">இருப்பு / Balance</small>
+        <div class="text-lg sm:text-xl font-extrabold mt-1 text-slate-900" id="mk-balance">₹0.00</div>
+      </div>
+      <div class="card-soft p-3.5">
+        <small id="mk-lblIncome" class="block text-xs text-slate-500 font-medium">வரவு / Income</small>
+        <div class="text-lg sm:text-xl font-extrabold mt-1 text-emerald-700" id="mk-income">₹0.00</div>
+      </div>
+      <div class="card-soft p-3.5">
+        <small id="mk-lblExpense" class="block text-xs text-slate-500 font-medium">செலவு / Expense</small>
+        <div class="text-lg sm:text-xl font-extrabold mt-1 text-rose-700" id="mk-expense">₹0.00</div>
+      </div>
+      <div class="card-soft p-3.5">
+        <small id="mk-lblPending" class="block text-xs text-slate-500 font-medium">வரவேண்டிய கடன்</small>
+        <div class="text-lg sm:text-xl font-extrabold mt-1 text-amber-700" id="mk-pending">₹0.00</div>
+      </div>
+    </section>
+
+    <!-- Add Entry Form -->
+    <section class="card-soft p-4 sm:p-5 mb-4">
+      <h2 id="mk-formTitle" class="text-base font-bold text-slate-900 mb-3">புதிய பதிவு / Add Entry</h2>
+      <form id="mk-entryForm" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label id="mk-typeLabel" for="mk-type" class="block text-xs font-semibold text-slate-500 mb-1">வகை / Type</label>
+            <select id="mk-type" class="field-input">
+              <option value="income">வரவு / Income</option>
+              <option value="expense">செலவு / Expense</option>
+              <option value="lent">கடன் கொடுத்தது / Lent</option>
+              <option value="returned">கடன் திரும்ப வந்தது / Returned</option>
+            </select>
+          </div>
+          <div>
+            <label id="mk-dateLabel" for="mk-date" class="block text-xs font-semibold text-slate-500 mb-1">தேதி / Date</label>
+            <input id="mk-date" type="date" required class="field-input">
+          </div>
+          <div>
+            <label id="mk-amountLabel" for="mk-amountInput" class="block text-xs font-semibold text-slate-500 mb-1">தொகை / Amount (₹)</label>
+            <input id="mk-amountInput" type="number" min="0.01" step="0.01" placeholder="0.00" required class="field-input">
+          </div>
+          <div>
+            <label id="mk-personLabel" for="mk-person" class="block text-xs font-semibold text-slate-500 mb-1">நபர் / Person (கடனுக்கு)</label>
+            <input id="mk-person" type="text" placeholder="பெயர் / Name" class="field-input">
+          </div>
+          <div class="sm:col-span-2">
+            <label id="mk-noteLabel" for="mk-note" class="block text-xs font-semibold text-slate-500 mb-1">குறிப்பு / Note</label>
+            <input id="mk-note" type="text" placeholder="விவரம் / Details" class="field-input">
+          </div>
+        </div>
+        <button id="mk-saveBtn" type="submit" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm">
+          சேமிக்கவும் / Save
+        </button>
+      </form>
+    </section>
+
+    <!-- History List -->
+    <section class="card-soft p-4 sm:p-5 mb-4">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <h2 id="mk-historyTitle" class="text-base font-bold text-slate-900">பதிவுகள் / History</h2>
+        <span id="mk-count" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
+      </div>
+      <div id="mk-entries" class="divide-y divide-slate-100"></div>
+    </section>
+
+    <!-- Backup / Restore & Monthly Excel Export / Import -->
+    <section class="card-soft p-4 sm:p-5 space-y-4">
+      <h2 id="mk-backupTitle" class="text-base font-bold text-slate-900">Backup / Restore & Excel</h2>
+
+      <!-- Monthly Excel Controls -->
+      <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-end gap-2.5">
+          <div class="flex-1">
+            <label for="mk-excelMonth" id="mk-monthLabel" class="block text-xs font-semibold text-emerald-900 mb-1">மாதம் / Select Month</label>
+            <input id="mk-excelMonth" type="month" class="field-input">
+          </div>
+          <button id="mk-exportMonthExcelBtn" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm whitespace-nowrap">
+            📊 Export Month Excel (.xlsx)
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="mk-exportAllExcelBtn" type="button" class="flex-1 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100/60 text-emerald-800 border border-emerald-200 font-semibold text-xs sm:text-sm">
+            📑 Export All Excel (.xlsx)
+          </button>
+          <button id="mk-importExcelBtn" type="button" class="flex-1 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm">
+            📥 Import Excel (.xlsx / .csv)
+          </button>
+          <input id="mk-excelFileInput" type="file" accept=".xlsx,.xls,.csv" hidden>
+        </div>
+      </div>
+
+      <!-- JSON Backup Controls -->
+      <div class="flex flex-wrap gap-2">
+        <button id="mk-exportBtn" type="button" class="flex-1 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-sm border border-indigo-100">
+          Backup எடுக்க (JSON)
+        </button>
+        <button id="mk-importBtn" type="button" class="flex-1 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-sm border border-indigo-100">
+          Backup சேர்க்க (JSON)
+        </button>
+        <input id="mk-fileInput" type="file" accept="application/json,.json" hidden>
+      </div>
+
+      <p id="mk-privacy" class="text-xs text-slate-500 leading-relaxed">
+        உங்கள் பதிவுகள் இந்த browser-ல் மட்டும் சேமிக்கப்படும். Browser data அழித்தால் பதிவுகள் நீங்கலாம்; அவ்வப்போது Backup எடுக்கவும்.
+      </p>
+    </section>
+
+    <p class="text-center text-xs text-slate-400 mt-5">My Kanakku • உங்கள் கணக்கு உங்கள் சாதனத்தில் மட்டும்.</p>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- TAB 2: AMAZON DELIVERY TRACKER                            -->
+  <!-- ========================================================= -->
+  <main id="viewAmazon" class="max-w-4xl mx-auto px-3.5 py-5 pb-14 hidden">
+    <header class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 mb-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">📦 Amazon Delivery Tracker</h1>
+        <p class="text-xs sm:text-sm text-slate-300 mt-0.5">Daily delivery • collection • salary • handover</p>
+      </div>
+      <div class="text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-slate-200 self-start sm:self-auto">
+        41+ = A Block (₹750) • 32–40 = B Block (₹550)
+      </div>
+    </header>
+
+    <!-- Summary Stat Cards -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+      <div class="card-soft p-3.5">
+        <small class="block text-xs text-slate-500 font-medium">Delivered (Today)</small>
+        <b id="az-td" class="block text-xl font-extrabold mt-1 text-slate-900">0</b>
+      </div>
+      <div class="card-soft p-3.5">
+        <small class="block text-xs text-slate-500 font-medium">Today Salary</small>
+        <b id="az-ts" class="block text-xl font-extrabold mt-1 text-emerald-700">₹0</b>
+      </div>
+      <div class="card-soft p-3.5">
+        <small class="block text-xs text-slate-500 font-medium">Month Salary</small>
+        <b id="az-ms" class="block text-xl font-extrabold mt-1 text-blue-700">₹0</b>
+      </div>
+      <div class="card-soft p-3.5">
+        <small class="block text-xs text-slate-500 font-medium">Month Collection</small>
+        <b id="az-mc" class="block text-xl font-extrabold mt-1 text-amber-700">₹0</b>
+      </div>
+    </section>
+
+    <!-- Add / Edit Daily Report Form -->
+    <section class="card-soft p-4 sm:p-5 mb-4">
+      <h2 id="az-ft" class="text-base font-bold text-slate-900 mb-3">➕ Add Daily Report</h2>
+      <form id="az-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label for="az-date" class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+          <input id="az-date" type="date" class="field-input">
+        </div>
+        <div>
+          <label for="az-picked" class="block text-xs font-semibold text-slate-600 mb-1">Picked / Taken</label>
+          <input id="az-picked" type="number" min="0" placeholder="0" class="field-input">
+        </div>
+        <div>
+          <label for="az-delivered" class="block text-xs font-semibold text-slate-600 mb-1">Delivered</label>
+          <input id="az-delivered" type="number" min="0" placeholder="0" class="field-input">
+        </div>
+        <div>
+          <label for="az-attempt" class="block text-xs font-semibold text-slate-600 mb-1">Attempt</label>
+          <input id="az-attempt" type="number" min="0" value="0" class="field-input">
+        </div>
+        <div>
+          <label for="az-cancelled" class="block text-xs font-semibold text-slate-600 mb-1">Customer Cancel</label>
+          <input id="az-cancelled" type="number" min="0" value="0" class="field-input">
+        </div>
+        <div>
+          <label for="az-collection" class="block text-xs font-semibold text-slate-600 mb-1">Collection Amount ₹</label>
+          <input id="az-collection" type="number" min="0" value="0" class="field-input">
+        </div>
+        <div>
+          <label for="az-handover" class="block text-xs font-semibold text-slate-600 mb-1">Handover</label>
+          <select id="az-handover" class="field-input">
+            <option>Handover to Ranjith</option>
+            <option>Handover to TL</option>
+            <option>Cash deposited in Cash Counter</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div>
+          <label for="az-person" class="block text-xs font-semibold text-slate-600 mb-1">Person / Details</label>
+          <input id="az-person" type="text" placeholder="Optional details" class="field-input">
+        </div>
+        <div class="sm:col-span-2">
+          <label for="az-shot" class="block text-xs font-semibold text-slate-600 mb-1">Amount Screenshot</label>
+          <input id="az-shot" type="file" accept="image/*" class="field-input text-xs">
+          <div id="az-shotStatus" class="text-xs text-emerald-700 mt-1 hidden">✓ Screenshot attached</div>
+        </div>
+        <div class="sm:col-span-2">
+          <label for="az-notes" class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+          <textarea id="az-notes" rows="2" placeholder="Optional notes..." class="field-input"></textarea>
+        </div>
+      </form>
+
+      <p id="az-salary" class="mt-3 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-800">
+        Delivered 0 → No Block → ₹0
+      </p>
+
+      <div class="flex flex-wrap gap-2 mt-3">
+        <button id="az-save" type="button" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm">
+          Save Report
+        </button>
+        <button id="az-clear" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm">
+          Clear
+        </button>
+        <button id="az-share" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm">
+          📱 Share WhatsApp
+        </button>
+        <button id="az-exportCsv" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-sm border border-indigo-100">
+          📥 Export CSV
+        </button>
+      </div>
+    </section>
+
+    <!-- WhatsApp Preview -->
+    <section class="card-soft p-4 sm:p-5 mb-4">
+      <h2 class="text-base font-bold text-slate-900 mb-2">📱 WhatsApp Preview</h2>
+      <div id="az-preview" class="whitespace-pre-wrap bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed"></div>
+    </section>
+
+    <!-- History Table -->
+    <section class="card-soft p-4 sm:p-5 mb-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <h2 class="text-base font-bold text-slate-900">📊 History</h2>
+        <input id="az-search" type="text" placeholder="Search date, handover, notes..." class="field-input sm:max-w-xs">
+      </div>
+      <div class="table-scroll rounded-xl border border-slate-200">
+        <table class="w-full min-w-[850px] border-collapse text-left">
+          <thead class="bg-slate-50 text-xs uppercase text-slate-600">
+            <tr>
+              <th class="p-2.5 border-b border-slate-200">Date</th>
+              <th class="p-2.5 border-b border-slate-200">Picked</th>
+              <th class="p-2.5 border-b border-slate-200">Delivered</th>
+              <th class="p-2.5 border-b border-slate-200">Attempt</th>
+              <th class="p-2.5 border-b border-slate-200">Cancel</th>
+              <th class="p-2.5 border-b border-slate-200">Collection</th>
+              <th class="p-2.5 border-b border-slate-200">Handover</th>
+              <th class="p-2.5 border-b border-slate-200">Block</th>
+              <th class="p-2.5 border-b border-slate-200">Salary</th>
+              <th class="p-2.5 border-b border-slate-200">Action</th>
+            </tr>
+          </thead>
+          <tbody id="az-rows" class="text-xs sm:text-sm divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Backup / Restore & Monthly Excel Export / Import -->
+    <section class="card-soft p-4 sm:p-5 space-y-4">
+      <h2 class="text-base font-bold text-slate-900">Backup / Restore & Excel</h2>
+
+      <!-- Monthly Excel Controls -->
+      <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-end gap-2.5">
+          <div class="flex-1">
+            <label for="az-excelMonth" class="block text-xs font-semibold text-emerald-900 mb-1">Select Month</label>
+            <input id="az-excelMonth" type="month" class="field-input">
+          </div>
+          <button id="az-exportMonthExcelBtn" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm whitespace-nowrap">
+            📊 Export Month Excel (.xlsx)
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="az-exportAllExcelBtn" type="button" class="flex-1 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100/60 text-emerald-800 border border-emerald-200 font-semibold text-xs sm:text-sm">
+            📑 Export All Excel (.xlsx)
+          </button>
+          <button id="az-importExcelBtn" type="button" class="flex-1 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm">
+            📥 Import Excel (.xlsx / .csv)
+          </button>
+          <input id="az-excelFileInput" type="file" accept=".xlsx,.xls,.csv" hidden>
+        </div>
+      </div>
+
+      <!-- JSON Backup Controls -->
+      <div class="flex flex-wrap gap-2">
+        <button id="az-exportJsonBtn" type="button" class="flex-1 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-sm border border-indigo-100">
+          Backup எடுக்க (JSON)
+        </button>
+        <button id="az-importJsonBtn" type="button" class="flex-1 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-sm border border-indigo-100">
+          Backup சேர்க்க (JSON)
+        </button>
+        <input id="az-jsonFileInput" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p class="text-xs text-slate-500">All Amazon Delivery records are stored locally in this browser. Export monthly Excel or JSON backups regularly.</p>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+
+      // ---------- Shared UI Helpers ----------
+      let toastTimer = null;
+      function showToast(message) {
+        const t = $('toast');
+        t.textContent = message;
+        t.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.add('hidden'), 2800);
+      }
+
+      /**
+       * Custom modal dialog supporting confirmation or multi-choice buttons
+       * (e.g. Merge / Replace / Cancel) without using native alert/confirm.
+       */
+      function showDialog(title, message, buttons) {
+        return new Promise(resolve => {
+          $('modalTitle').textContent = title;
+          $('modalMessage').textContent = message;
+          const actions = $('modalActions');
+          actions.innerHTML = '';
+          buttons.forEach(btn => {
+            const el = document.createElement('button');
+            el.type = 'button';
+            el.textContent = btn.label;
+            el.className = btn.className || 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200';
+            el.onclick = () => {
+              $('modalOverlay').classList.add('hidden');
+              resolve(btn.value);
+            };
+            actions.appendChild(el);
+          });
+          $('modalOverlay').classList.remove('hidden');
+        });
+      }
+
+      function todayISO() {
+        const d = new Date();
+        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      }
+
+      /**
+       * Converts Excel date serial numbers, Date objects, or various string formats
+       * into a clean YYYY-MM-DD string.
+       */
+      function normalizeExcelDate(val) {
+        if (val === null || val === undefined || val === '') return todayISO();
+        if (val instanceof Date && !isNaN(val)) {
+          return new Date(val.getTime() - val.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        }
+        if (typeof val === 'number' && val > 1000) {
+          // Excel serial date (days since 1899-12-30)
+          const utcDays = Math.floor(val - 25569);
+          const d = new Date(utcDays * 86400 * 1000);
+          if (!isNaN(d)) return d.toISOString().slice(0, 10);
+        }
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+        const dmY = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (dmY) {
+          const [, dd, mm, yyyy] = dmY;
+          return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+        }
+        const parsed = new Date(s);
+        if (!isNaN(parsed)) {
+          return new Date(parsed.getTime() - parsed.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        }
+        return '';
+      }
+
+      // ---------- Tab Navigation ----------
+      function switchTab(tab) {
+        const isKanakku = tab === 'kanakku';
+        $('viewKanakku').classList.toggle('hidden', !isKanakku);
+        $('viewAmazon').classList.toggle('hidden', isKanakku);
+        $('tabKanakku').classList.toggle('active', isKanakku);
+        $('tabAmazon').classList.toggle('active', !isKanakku);
+        $('tabKanakku').classList.toggle('text-slate-700', !isKanakku);
+        $('tabAmazon').classList.toggle('text-slate-700', isKanakku);
+      }
+      $('tabKanakku').addEventListener('click', () => switchTab('kanakku'));
+      $('tabAmazon').addEventListener('click', () => switchTab('amazon'));
+
+      // =========================================================================
+      // TAB 1: MY KANAKKU – என் கணக்கு
+      // =========================================================================
+      const MK_KEY = 'my-kanakku-entries-v1';
+      let mkEntries = [];
+      let mkEnglish = false;
+
+      try {
+        mkEntries = JSON.parse(localStorage.getItem(MK_KEY) || '[]');
+        if (!Array.isArray(mkEntries)) mkEntries = [];
+      } catch (e) {
+        mkEntries = [];
+      }
+
+      $('mk-date').value = todayISO();
+      $('mk-excelMonth').value = todayISO().slice(0, 7);
+
+      const mkLabels = {
+        ta: {
+          tagline: 'உங்கள் தனிப்பட்ட கணக்கு',
+          balance: 'இருப்பு / Balance',
+          income: 'வரவு / Income',
+          expense: 'செலவு / Expense',
+          pending: 'வரவேண்டிய கடன்',
+          form: 'புதிய பதிவு / Add Entry',
+          type: 'வகை / Type',
+          date: 'தேதி / Date',
+          amount: 'தொகை / Amount (₹)',
+          person: 'நபர் / Person (கடனுக்கு)',
+          note: 'குறிப்பு / Note',
+          save: 'சேமிக்கவும் / Save',
+          history: 'பதிவுகள் / History',
+          backup: 'Backup / Restore & Excel',
+          month: 'மாதம் / Select Month',
+          export: 'Backup எடுக்க (JSON)',
+          import: 'Backup சேர்க்க (JSON)',
+          privacy: 'உங்கள் பதிவுகள் இந்த browser-ல் மட்டும் சேமிக்கப்படும். Browser data அழித்தால் பதிவுகள் நீங்கலாம்; அவ்வப்போது Backup எடுக்கவும்.',
+          empty: 'இன்னும் பதிவுகள் இல்லை.',
+          delete: 'நீக்கு',
+          types: { income: 'வரவு', expense: 'செலவு', lent: 'கடன் கொடுத்தது', returned: 'கடன் திரும்ப வந்தது' }
+        },
+        en: {
+          tagline: 'Your personal accounts',
+          balance: 'Balance',
+          income: 'Income',
+          expense: 'Expense',
+          pending: 'Loan pending',
+          form: 'Add Entry',
+          type: 'Type',
+          date: 'Date',
+          amount: 'Amount (₹)',
+          person: 'Person (for loans)',
+          note: 'Note',
+          save: 'Save Entry',
+          history: 'History',
+          backup: 'Backup / Restore & Excel',
+          month: 'Select Month',
+          export: 'Export Backup (JSON)',
+          import: 'Import Backup (JSON)',
+          privacy: 'Your entries are stored only in this browser on this device. They may be lost if browser data is cleared; take backups regularly.',
+          empty: 'No entries yet.',
+          delete: 'Delete',
+          types: { income: 'Income', expense: 'Expense', lent: 'Money lent', returned: 'Money returned' }
+        }
+      };
+
+      const mkMoney = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      function mkSave() {
+        localStorage.setItem(MK_KEY, JSON.stringify(mkEntries));
+        mkRender();
+      }
+
+      function mkRender() {
+        const sum = t => mkEntries.filter(x => x.type === t).reduce((s, x) => s + Number(x.amount), 0);
+        const inc = sum('income'), exp = sum('expense'), lent = sum('lent'), ret = sum('returned');
+        $('mk-balance').textContent = mkMoney(inc - exp - lent + ret);
+        $('mk-income').textContent = mkMoney(inc);
+        $('mk-expense').textContent = mkMoney(exp);
+        $('mk-pending').textContent = mkMoney(lent - ret);
+        $('mk-count').textContent = mkEntries.length;
+
+        const L = mkLabels[mkEnglish ? 'en' : 'ta'];
+        const host = $('mk-entries');
+        host.innerHTML = '';
+
+        if (!mkEntries.length) {
+          host.innerHTML = `<div class="text-center text-sm text-slate-400 py-6">${L.empty}</div>`;
+          return;
+        }
+
+        [...mkEntries]
+          .sort((a, b) => String(b.date).localeCompare(String(a.date)) || Number(b.id) - Number(a.id))
+          .forEach(x => {
+            const row = document.createElement('div');
+            row.className = 'flex justify-between items-start gap-3 py-3';
+
+            const left = document.createElement('div');
+            const strong = document.createElement('strong');
+            strong.className = 'block text-sm text-slate-900';
+            strong.textContent = (L.types[x.type] || x.type) + (x.person ? ' • ' + x.person : '');
+            const small = document.createElement('small');
+            small.className = 'text-xs text-slate-500';
+            small.textContent = x.date + (x.note ? ' · ' + x.note : '');
+            left.append(strong, small);
+
+            const right = document.createElement('div');
+            right.className = 'text-right whitespace-nowrap flex flex-col items-end gap-1';
+            const amt = document.createElement('strong');
+            const isPlus = x.type === 'income' || x.type === 'returned';
+            amt.textContent = (isPlus ? '+' : '−') + mkMoney(x.amount);
+            amt.className = 'text-sm font-bold ' + (isPlus ? 'text-emerald-700' : 'text-rose-700');
+
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold';
+            del.textContent = L.delete;
+            del.onclick = async () => {
+              const ok = await showDialog(
+                mkEnglish ? 'Delete Entry' : 'பதிவை நீக்கவா?',
+                mkEnglish ? 'Delete this entry permanently?' : 'இந்த பதிவை நிரந்தரமாக நீக்கவா?',
+                [
+                  { label: mkEnglish ? 'Cancel' : 'ரத்து', value: false },
+                  { label: mkEnglish ? 'Delete' : 'நீக்கு', value: true, className: 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700' }
+                ]
+              );
+              if (ok) {
+                mkEntries = mkEntries.filter(y => y.id !== x.id);
+                mkSave();
+                showToast(mkEnglish ? 'Entry deleted' : 'பதிவு நீக்கப்பட்டது');
+              }
+            };
+            right.append(amt, del);
+            row.append(left, right);
+            host.appendChild(row);
+          });
+      }
+
+      function mkSetLanguage() {
+        const L = mkLabels[mkEnglish ? 'en' : 'ta'];
+        $('mk-tagline').textContent = L.tagline;
+        $('mk-lblBalance').textContent = L.balance;
+        $('mk-lblIncome').textContent = L.income;
+        $('mk-lblExpense').textContent = L.expense;
+        $('mk-lblPending').textContent = L.pending;
+        $('mk-formTitle').textContent = L.form;
+        $('mk-typeLabel').textContent = L.type;
+        $('mk-dateLabel').textContent = L.date;
+        $('mk-amountLabel').textContent = L.amount;
+        $('mk-personLabel').textContent = L.person;
+        $('mk-noteLabel').textContent = L.note;
+        $('mk-saveBtn').textContent = L.save;
+        $('mk-historyTitle').textContent = L.history;
+        $('mk-backupTitle').textContent = L.backup;
+        $('mk-monthLabel').textContent = L.month;
+        $('mk-exportBtn').textContent = L.export;
+        $('mk-importBtn').textContent = L.import;
+        $('mk-privacy').textContent = L.privacy;
+        $('mk-langBtn').textContent = mkEnglish ? 'தமிழ்' : 'English';
+        [...$('mk-type').options].forEach(o => o.textContent = L.types[o.value]);
+        mkRender();
+      }
+
+      $('mk-langBtn').onclick = () => { mkEnglish = !mkEnglish; mkSetLanguage(); };
+
+      $('mk-entryForm').onsubmit = e => {
+        e.preventDefault();
+        const amount = Number($('mk-amountInput').value);
+        if (!(amount > 0)) return;
+        const type = $('mk-type').value;
+        const person = $('mk-person').value.trim();
+        if ((type === 'lent' || type === 'returned') && !person) {
+          showToast(mkEnglish ? 'Please enter the person name for a loan entry.' : 'கடன் பதிவுக்கு நபர் பெயரை உள்ளிடவும்.');
+          $('mk-person').focus();
+          return;
+        }
+        mkEntries.push({
+          id: Date.now() + Math.random(),
+          type,
+          date: $('mk-date').value,
+          amount,
+          person,
+          note: $('mk-note').value.trim()
+        });
+        mkSave();
+        $('mk-amountInput').value = '';
+        $('mk-person').value = '';
+        $('mk-note').value = '';
+        $('mk-date').value = todayISO();
+        showToast(mkEnglish ? 'Entry saved' : 'பதிவு சேமிக்கப்பட்டது');
+      };
+
+      // My Kanakku JSON Export / Import
+      $('mk-exportBtn').onclick = () => {
+        const blob = new Blob([JSON.stringify({ app: 'My Kanakku', version: 1, entries: mkEntries }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'my-kanakku-backup.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON backup downloaded');
+      };
+
+      $('mk-importBtn').onclick = () => $('mk-fileInput').click();
+      $('mk-fileInput').onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          const incoming = Array.isArray(data) ? data : data.entries;
+          if (!Array.isArray(incoming) || !incoming.every(x => x && ['income', 'expense', 'lent', 'returned'].includes(x.type) && Number(x.amount) > 0 && x.date)) {
+            throw Error('bad');
+          }
+          const ok = await showDialog(
+            mkEnglish ? 'Restore JSON Backup' : 'JSON Backup சேர்க்கவா?',
+            mkEnglish ? 'Import will replace the entries currently in this browser. Continue?' : 'Import செய்தால் இப்போதைய பதிவுகள் மாற்றப்படும். தொடரவா?',
+            [
+              { label: mkEnglish ? 'Cancel' : 'ரத்து', value: false },
+              { label: mkEnglish ? 'Replace' : 'மாற்று', value: true, className: 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700' }
+            ]
+          );
+          if (ok) {
+            mkEntries = incoming;
+            mkSave();
+            showToast(mkEnglish ? `Restored ${incoming.length} entries` : `${incoming.length} பதிவுகள் சேர்க்கப்பட்டன`);
+          }
+        } catch (err) {
+          showToast(mkEnglish ? 'Invalid backup file.' : 'சரியான backup file இல்லை.');
+        }
+        e.target.value = '';
+      };
+
+      // My Kanakku Excel Export (Monthly / All)
+      function mkExportExcel(list, fileName) {
+        if (typeof XLSX === 'undefined') {
+          showToast('Excel library not loaded. Check internet connection.');
+          return;
+        }
+        if (!list.length) {
+          showToast(mkEnglish ? 'No entries to export for this selection.' : 'ஏற்றுமதி செய்ய பதிவுகள் இல்லை.');
+          return;
+        }
+        const rows = [...list]
+          .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+          .map(x => ({
+            Date: x.date,
+            Type: x.type,
+            Amount: Number(x.amount),
+            Person: x.person || '',
+            Note: x.note || '',
+            ID: x.id
+          }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'My Kanakku');
+        XLSX.writeFile(wb, fileName);
+        showToast(`Downloaded ${fileName}`);
+      }
+
+      $('mk-exportMonthExcelBtn').onclick = () => {
+        const month = $('mk-excelMonth').value || todayISO().slice(0, 7);
+        const filtered = mkEntries.filter(x => String(x.date || '').startsWith(month));
+        mkExportExcel(filtered, `My_Kanakku_${month}.xlsx`);
+      };
+
+      $('mk-exportAllExcelBtn').onclick = () => {
+        mkExportExcel(mkEntries, `My_Kanakku_All_${todayISO()}.xlsx`);
+      };
+
+      function parseKanakkuType(raw) {
+        const s = String(raw || '').trim().toLowerCase();
+        if (['income', 'வரவு'].includes(s) || s.includes('income') || s.includes('வரவு')) return 'income';
+        if (['expense', 'செலவு'].includes(s) || s.includes('expense') || s.includes('செலவு')) return 'expense';
+        if (['lent', 'money lent', 'கடன் கொடுத்தது'].includes(s) || s.includes('lent') || s.includes('கொடுத்த')) return 'lent';
+        if (['returned', 'money returned', 'கடன் திரும்ப வந்தது'].includes(s) || s.includes('return') || s.includes('திரும்ப')) return 'returned';
+        return '';
+      }
+
+      $('mk-importExcelBtn').onclick = () => $('mk-excelFileInput').click();
+      $('mk-excelFileInput').onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          if (typeof XLSX === 'undefined') throw new Error('SheetJS unavailable');
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+          const parsed = [];
+          rawRows.forEach((r, idx) => {
+            const get = (...keys) => {
+              for (const k of Object.keys(r)) {
+                if (keys.includes(k.trim().toLowerCase())) return r[k];
+              }
+              return '';
+            };
+            const type = parseKanakkuType(get('type', 'வகை'));
+            const amount = Number(get('amount', 'தொகை'));
+            const date = normalizeExcelDate(get('date', 'தேதி'));
+            if (!type || !(amount > 0) || !date) return;
+            const rawId = get('id');
+            parsed.push({
+              id: rawId ? (isNaN(Number(rawId)) ? rawId : Number(rawId)) : (Date.now() + idx + Math.random()),
+              type,
+              date,
+              amount,
+              person: String(get('person', 'நபர்') || '').trim(),
+              note: String(get('note', 'குறிப்பு') || '').trim()
+            });
+          });
+
+          if (!parsed.length) {
+            showToast(mkEnglish ? 'No valid rows found in file.' : 'File-ல் சரியான பதிவுகள் இல்லை.');
+            e.target.value = '';
+            return;
+          }
+
+          const choice = await showDialog(
+            mkEnglish ? 'Import Excel Data' : 'Excel Data சேர்க்கவும்',
+            mkEnglish
+              ? `Found ${parsed.length} valid entries. Do you want to Merge (skip duplicates) or Replace all current entries?`
+              : `${parsed.length} சரியான பதிவுகள் கிடைத்தன. பழைய பதிவுகளுடன் இணைக்கவா (Merge) அல்லது மாற்றவா (Replace)?`,
+            [
+              { label: mkEnglish ? 'Cancel' : 'ரத்து', value: 'cancel' },
+              { label: mkEnglish ? 'Merge' : 'இணை (Merge)', value: 'merge', className: 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800' },
+              { label: mkEnglish ? 'Replace' : 'மாற்று (Replace)', value: 'replace', className: 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700' }
+            ]
+          );
+
+          if (choice === 'replace') {
+            mkEntries = parsed;
+            mkSave();
+            showToast(`Replaced with ${parsed.length} entries`);
+          } else if (choice === 'merge') {
+            const sig = x => `${x.date}|${x.type}|${Number(x.amount)}|${(x.person || '').trim()}|${(x.note || '').trim()}`;
+            const existing = new Set(mkEntries.map(sig));
+            let added = 0;
+            parsed.forEach(item => {
+              const s = sig(item);
+              if (!existing.has(s)) {
+                existing.add(s);
+                mkEntries.push(item);
+                added++;
+              }
+            });
+            mkSave();
+            showToast(`Merged ${added} new entries (${parsed.length - added} skipped)`);
+          }
+        } catch (err) {
+          showToast(mkEnglish ? 'Could not read Excel/CSV file.' : 'Excel/CSV file-ஐ படிக்க முடியவில்லை.');
+        }
+        e.target.value = '';
+      };
+
+      mkSetLanguage();
+
+      // =========================================================================
+      // TAB 2: AMAZON DELIVERY TRACKER
+      // =========================================================================
+      const AZ_KEY = 'amazon_delivery_tracker_fixed';
+      let azData = [];
+      let azEdit = null;
+      let azShot = null;
+
+      try {
+        azData = JSON.parse(localStorage.getItem(AZ_KEY) || '[]');
+        if (!Array.isArray(azData)) azData = [];
+      } catch (e) {
+        azData = [];
+      }
+
+      const azMoney = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+      const azCalc = n => {
+        n = +n || 0;
+        return n >= 41 ? ['A Block', 750] : n >= 32 ? ['B Block', 550] : ['No Block', 0];
+      };
+
+      function azGet() {
+        const c = azCalc($('az-delivered').value);
+        return {
+          id: azEdit || String(Date.now()),
+          date: $('az-date').value,
+          picked: +$('az-picked').value || 0,
+          delivered: +$('az-delivered').value || 0,
+          attempt: +$('az-attempt').value || 0,
+          cancelled: +$('az-cancelled').value || 0,
+          collection: +$('az-collection').value || 0,
+          handover: $('az-handover').value,
+          person: $('az-person').value.trim(),
+          notes: $('az-notes').value.trim(),
+          block: c[0],
+          salary: c[1],
+          shot: azShot
+        };
+      }
+
+      function azMsg(r) {
+        return `📦 *Amazon Daily Delivery Report*\n📅 Date: ${r.date}\n\n📦 Picked: ${r.picked}\n✅ Delivered: ${r.delivered}\n🔄 Attempt: ${r.attempt}\n❌ Customer Cancel: ${r.cancelled}\n\n💰 Collection: ${azMoney(r.collection)}\n💵 ${r.block}: ${azMoney(r.salary)}\n🤝 ${r.handover}${r.person ? ' - ' + r.person : ''}${r.notes ? '\n📝 Notes: ' + r.notes : ''}`;
+      }
+
+      function azRefresh() {
+        const r = azGet();
+        const c = azCalc(r.delivered);
+        $('az-salary').textContent = `Delivered ${r.delivered} → ${c[0]} → ${azMoney(c[1])}`;
+        $('az-preview').textContent = azMsg(r);
+
+        const t = todayISO();
+        const m = t.slice(0, 7);
+        const td = azData.filter(x => x.date === t);
+        const mo = azData.filter(x => String(x.date || '').startsWith(m));
+        $('az-td').textContent = td.reduce((a, x) => a + (+x.delivered || 0), 0);
+        $('az-ts').textContent = azMoney(td.reduce((a, x) => a + (+x.salary || 0), 0));
+        $('az-ms').textContent = azMoney(mo.reduce((a, x) => a + (+x.salary || 0), 0));
+        $('az-mc').textContent = azMoney(mo.reduce((a, x) => a + (+x.collection || 0), 0));
+      }
+
+      function azStore() {
+        localStorage.setItem(AZ_KEY, JSON.stringify(azData));
+      }
+
+      function azRender() {
+        const q = $('az-search').value.toLowerCase();
+        const list = azData
+          .filter(x => JSON.stringify(x).toLowerCase().includes(q))
+          .sort((x, y) => String(y.date).localeCompare(String(x.date)));
+
+        const tbody = $('az-rows');
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="10" class="p-6 text-center text-slate-400">No data</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(r => `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2.5 whitespace-nowrap">${r.date}</td>
+            <td class="p-2.5">${r.picked}</td>
+            <td class="p-2.5 font-semibold">${r.delivered}</td>
+            <td class="p-2.5">${r.attempt}</td>
+            <td class="p-2.5">${r.cancelled}</td>
+            <td class="p-2.5 whitespace-nowrap">${azMoney(r.collection)}</td>
+            <td class="p-2.5">${r.handover}${r.person ? ' - ' + r.person : ''}</td>
+            <td class="p-2.5 whitespace-nowrap">${r.block}</td>
+            <td class="p-2.5 font-semibold text-emerald-700 whitespace-nowrap">${azMoney(r.salary)}</td>
+            <td class="p-2.5 whitespace-nowrap">
+              <button type="button" onclick="window.azEditRow('${r.id}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 mr-1" title="Edit">✏️</button>
+              <button type="button" onclick="window.azDelRow('${r.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700" title="Delete">🗑️</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      window.azEditRow = id => {
+        const r = azData.find(x => String(x.id) === String(id));
+        if (!r) return;
+        azEdit = String(r.id);
+        azShot = r.shot || null;
+        $('az-date').value = r.date || todayISO();
+        $('az-picked').value = r.picked ?? '';
+        $('az-delivered').value = r.delivered ?? '';
+        $('az-attempt').value = r.attempt ?? 0;
+        $('az-cancelled').value = r.cancelled ?? 0;
+        $('az-collection').value = r.collection ?? 0;
+        $('az-handover').value = r.handover || 'Handover to Ranjith';
+        $('az-person').value = r.person || '';
+        $('az-notes').value = r.notes || '';
+        $('az-shotStatus').classList.toggle('hidden', !azShot);
+        $('az-ft').textContent = '✏️ Edit Daily Report';
+        $('az-save').textContent = 'Update Report';
+        azRefresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      window.azDelRow = async id => {
+        const ok = await showDialog(
+          'Delete Report',
+          'Delete this daily delivery report?',
+          [
+            { label: 'Cancel', value: false },
+            { label: 'Delete', value: true, className: 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700' }
+          ]
+        );
+        if (ok) {
+          azData = azData.filter(x => String(x.id) !== String(id));
+          azStore();
+          azRender();
+          azRefresh();
+          showToast('Report deleted');
+        }
+      };
+
+      function azReset() {
+        azEdit = null;
+        azShot = null;
+        $('az-date').value = todayISO();
+        $('az-picked').value = '';
+        $('az-delivered').value = '';
+        $('az-attempt').value = 0;
+        $('az-cancelled').value = 0;
+        $('az-collection').value = 0;
+        $('az-person').value = '';
+        $('az-notes').value = '';
+        $('az-shot').value = '';
+        $('az-shotStatus').classList.add('hidden');
+        $('az-ft').textContent = '➕ Add Daily Report';
+        $('az-save').textContent = 'Save Report';
+        azRefresh();
+      }
+
+      $('az-excelMonth').value = todayISO().slice(0, 7);
+
+      $('az-shot').onchange = e => {
+        const f = e.target.files[0];
+        if (!f) {
+          azShot = null;
+          $('az-shotStatus').classList.add('hidden');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          azShot = reader.result;
+          $('az-shotStatus').classList.remove('hidden');
+          azRefresh();
+        };
+        reader.readAsDataURL(f);
+      };
+
+      document.querySelectorAll('#az-form input, #az-form select, #az-form textarea').forEach(el => {
+        el.addEventListener('input', azRefresh);
+      });
+
+      $('az-save').onclick = () => {
+        const r = azGet();
+        const idx = azData.findIndex(x => String(x.id) === String(r.id));
+        if (idx >= 0) azData[idx] = r;
+        else azData.push(r);
+        azStore();
+        azRender();
+        showToast(idx >= 0 ? 'Report updated' : 'Saved successfully');
+        azReset();
+      };
+
+      $('az-clear').onclick = azReset;
+      $('az-search').oninput = azRender;
+
+      $('az-share').onclick = async () => {
+        const r = azGet();
+        const text = azMsg(r);
+        try {
+          if (navigator.share) {
+            let files = [];
+            if (r.shot) {
+              const b = await (await fetch(r.shot)).blob();
+              files = [new File([b], 'amount-screenshot.png', { type: b.type || 'image/png' })];
+            }
+            if (files.length && navigator.canShare && navigator.canShare({ files })) {
+              await navigator.share({ text, files });
+            } else {
+              await navigator.share({ text });
+            }
+          } else {
+            window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+          }
+        } catch (e) {
+          if (e.name !== 'AbortError') {
+            window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+          }
+        }
+      };
+
+      $('az-exportCsv').onclick = () => {
+        const h = ['Date', 'Picked', 'Delivered', 'Attempt', 'Customer Cancel', 'Collection', 'Handover', 'Person', 'Block', 'Salary', 'Notes'];
+        const z = [h, ...azData.map(r => [r.date, r.picked, r.delivered, r.attempt, r.cancelled, r.collection, r.handover, r.person, r.block, r.salary, r.notes])];
+        const csv = z.map(a => a.map(v => `"${String(v ?? '').replaceAll('"', '""')}"`).join(',')).join('\r\n');
+        const b = new Blob(['\ufeff' + csv], { type: 'text/csv' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(b);
+        a.download = 'Amazon_Delivery_Report.csv';
+        a.click();
+        showToast('CSV exported');
+      };
+
+      // Amazon JSON Backup Export / Import
+      $('az-exportJsonBtn').onclick = () => {
+        const blob = new Blob([JSON.stringify({ app: 'Amazon Delivery Tracker', version: 1, data: azData }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'amazon-delivery-backup.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON backup downloaded');
+      };
+
+      $('az-importJsonBtn').onclick = () => $('az-jsonFileInput').click();
+      $('az-jsonFileInput').onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          const incoming = Array.isArray(parsed) ? parsed : parsed.data;
+          if (!Array.isArray(incoming) || !incoming.every(x => x && x.date)) throw Error('bad');
+          const ok = await showDialog(
+            'Restore JSON Backup',
+            `Replace current Amazon Delivery data with ${incoming.length} records from backup?`,
+            [
+              { label: 'Cancel', value: false },
+              { label: 'Replace', value: true, className: 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700' }
+            ]
+          );
+          if (ok) {
+            azData = incoming.map(r => {
+              const c = azCalc(r.delivered);
+              return { ...r, block: r.block || c[0], salary: r.salary ?? c[1] };
+            });
+            azStore();
+            azRender();
+            azRefresh();
+            showToast(`Restored ${incoming.length} reports`);
+          }
+        } catch (err) {
+          showToast('Invalid JSON backup file.');
+        }
+        e.target.value = '';
+      };
+
+      // Amazon Excel Export (Monthly / All)
+      function azExportExcel(list, fileName) {
+        if (typeof XLSX === 'undefined') {
+          showToast('Excel library not loaded. Check internet connection.');
+          return;
+        }
+        if (!list.length) {
+          showToast('No delivery reports found for this selection.');
+          return;
+        }
+        const rows = [...list]
+          .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+          .map(r => ({
+            Date: r.date,
+            Picked: Number(r.picked) || 0,
+            Delivered: Number(r.delivered) || 0,
+            Attempt: Number(r.attempt) || 0,
+            'Customer Cancel': Number(r.cancelled) || 0,
+            Collection: Number(r.collection) || 0,
+            Handover: r.handover || '',
+            Person: r.person || '',
+            Block: r.block || azCalc(r.delivered)[0],
+            Salary: Number(r.salary ?? azCalc(r.delivered)[1]),
+            Notes: r.notes || '',
+            ID: r.id
+          }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Amazon Delivery');
+        XLSX.writeFile(wb, fileName);
+        showToast(`Downloaded ${fileName}`);
+      }
+
+      $('az-exportMonthExcelBtn').onclick = () => {
+        const month = $('az-excelMonth').value || todayISO().slice(0, 7);
+        const filtered = azData.filter(x => String(x.date || '').startsWith(month));
+        azExportExcel(filtered, `Amazon_Delivery_${month}.xlsx`);
+      };
+
+      $('az-exportAllExcelBtn').onclick = () => {
+        azExportExcel(azData, `Amazon_Delivery_All_${todayISO()}.xlsx`);
+      };
+
+      $('az-importExcelBtn').onclick = () => $('az-excelFileInput').click();
+      $('az-excelFileInput').onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          if (typeof XLSX === 'undefined') throw new Error('SheetJS unavailable');
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+          const parsed = [];
+          rawRows.forEach((r, idx) => {
+            const get = (...keys) => {
+              for (const k of Object.keys(r)) {
+                if (keys.includes(k.trim().toLowerCase())) return r[k];
+              }
+              return '';
+            };
+            const date = normalizeExcelDate(get('date'));
+            if (!date) return;
+            const delivered = +get('delivered') || 0;
+            const calc = azCalc(delivered);
+            const rawBlock = String(get('block') || '').trim();
+            const rawSalary = get('salary');
+            const idVal = get('id');
+            parsed.push({
+              id: idVal ? String(idVal) : String(Date.now() + idx),
+              date,
+              picked: +get('picked', 'picked / taken') || 0,
+              delivered,
+              attempt: +get('attempt') || 0,
+              cancelled: +get('customer cancel', 'cancel', 'cancelled') || 0,
+              collection: +get('collection', 'collection amount') || 0,
+              handover: String(get('handover') || 'Handover to Ranjith').trim(),
+              person: String(get('person', 'person / details') || '').trim(),
+              block: rawBlock || calc[0],
+              salary: rawSalary !== '' && !isNaN(Number(rawSalary)) ? Number(rawSalary) : calc[1],
+              notes: String(get('notes') || '').trim(),
+              shot: null
+            });
+          });
+
+          if (!parsed.length) {
+            showToast('No valid rows found in Excel/CSV file.');
+            e.target.value = '';
+            return;
+          }
+
+          const choice = await showDialog(
+            'Import Excel Data',
+            `Found ${parsed.length} valid delivery reports. Do you want to Merge (avoid duplicates) or Replace all current reports?`,
+            [
+              { label: 'Cancel', value: 'cancel' },
+              { label: 'Merge', value: 'merge', className: 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800' },
+              { label: 'Replace', value: 'replace', className: 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700' }
+            ]
+          );
+
+          if (choice === 'replace') {
+            azData = parsed;
+            azStore();
+            azRender();
+            azRefresh();
+            showToast(`Replaced with ${parsed.length} reports`);
+          } else if (choice === 'merge') {
+            const existingIds = new Set(azData.map(x => String(x.id)));
+            const existingDates = new Set(azData.map(x => `${x.date}|${x.delivered}|${x.collection}`));
+            let added = 0;
+            parsed.forEach(item => {
+              const sig = `${item.date}|${item.delivered}|${item.collection}`;
+              if (!existingIds.has(String(item.id)) && !existingDates.has(sig)) {
+                existingIds.add(String(item.id));
+                existingDates.add(sig);
+                azData.push(item);
+                added++;
+              }
+            });
+            azStore();
+            azRender();
+            azRefresh();
+            showToast(`Merged ${added} new reports (${parsed.length - added} skipped)`);
+          }
+        } catch (err) {
+          showToast('Could not read Excel/CSV file.');
+        }
+        e.target.value = '';
+      };
+
+      azReset();
+      azRender();
+    })();
+  </script>
+</body>
+</html>
